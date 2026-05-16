@@ -1,0 +1,134 @@
+// ─── AdPilot Database Schema ─────────────────────────────────────
+// SQLite for local dev. Switch to PostgreSQL for production by
+// changing the provider and DATABASE_URL.
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "sqlite"
+  url      = env("DATABASE_URL")
+}
+
+// ─── User ────────────────────────────────────────────────────────
+model User {
+  id        String   @id @default(cuid())
+  clerkId   String   @unique
+  email     String   @unique
+  name      String?
+  company   String?
+  plan      String   @default("free") // free, starter, growth, agency
+  stripeCustomerId  String?
+  stripeSubId       String?
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  adsAccounts    GoogleAdsAccount[]
+  optimizations  Optimization[]
+  insightReports InsightReport[]
+}
+
+// ─── Google Ads Account ──────────────────────────────────────────
+model GoogleAdsAccount {
+  id           String   @id @default(cuid())
+  userId       String
+  customerId   String   // Google Ads customer ID (xxx-xxx-xxxx)
+  accountName  String
+  refreshToken String   // Encrypted OAuth refresh token
+  isActive     Boolean  @default(true)
+  lastSyncedAt DateTime?
+  createdAt    DateTime @default(now())
+
+  user      User       @relation(fields: [userId], references: [id], onDelete: Cascade)
+  campaigns Campaign[]
+
+  @@unique([userId, customerId])
+  @@index([userId])
+}
+
+// ─── Campaign ────────────────────────────────────────────────────
+model Campaign {
+  id            String   @id @default(cuid())
+  accountId     String
+  googleCampId  String   // Google Ads campaign ID
+  name          String
+  status        String   @default("active") // active, paused, ended
+  healthScore   Int      @default(0)
+  spend30d      Float    @default(0)
+  conversions30d Int     @default(0)
+  roas          Float    @default(0)
+  ctr           Float    @default(0)
+  cpc           Float    @default(0)
+  impressions   Int      @default(0)
+  clicks        Int      @default(0)
+  lastSyncedAt  DateTime?
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+
+  account  GoogleAdsAccount @relation(fields: [accountId], references: [id], onDelete: Cascade)
+  keywords Keyword[]
+
+  @@unique([accountId, googleCampId])
+  @@index([accountId])
+}
+
+// ─── Keyword ─────────────────────────────────────────────────────
+model Keyword {
+  id                   String   @id @default(cuid())
+  campaignId           String
+  googleKeywordId      String?  // Google Ads keyword ID
+  text                 String
+  matchType            String   @default("broad") // exact, phrase, broad
+  status               String   @default("active") // active, paused
+  spend30d             Float    @default(0)
+  conversions30d       Int      @default(0)
+  ctr                  Float    @default(0)
+  cpc                  Float    @default(0)
+  impressions          Int      @default(0)
+  clicks               Int      @default(0)
+  aiRecommendation     String?  // keep, pause, optimize, remove
+  recommendationReason String?
+  lastSyncedAt         DateTime?
+  createdAt            DateTime @default(now())
+  updatedAt            DateTime @updatedAt
+
+  campaign Campaign @relation(fields: [campaignId], references: [id], onDelete: Cascade)
+
+  @@unique([campaignId, googleKeywordId])
+  @@index([campaignId])
+}
+
+// ─── Optimization ────────────────────────────────────────────────
+model Optimization {
+  id        String   @id @default(cuid())
+  userId    String
+  type      String   // keyword_pause, bid_adjust, negative_keyword, budget_realloc
+  action    String   // Human-readable description
+  target    String   // Campaign or keyword name
+  savings   Float    @default(0) // Estimated monthly savings
+  status    String   @default("pending") // pending, applied, reverted
+  appliedAt DateTime?
+  revertedAt DateTime?
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+}
+
+// ─── Insight Report ──────────────────────────────────────────────
+model InsightReport {
+  id                String   @id @default(cuid())
+  userId            String
+  summary           String
+  wastedEstimate    Float    @default(0)
+  savingsOpportunity Float   @default(0)
+  insights          String   // JSON string of insight objects
+  generatedAt       DateTime @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+}
